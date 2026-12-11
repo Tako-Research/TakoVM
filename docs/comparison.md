@@ -1,22 +1,22 @@
 ---
-description: "Tako VM vs E2B vs Daytona: compare secure code execution platforms on deployment, isolation, job queues, pricing, and self-hosting."
+description: "Tako VM vs E2B vs Daytona vs Floo: compare secure code execution platforms on deployment, isolation, job queues, pricing, and self-hosting."
 ---
 
-# Tako VM vs E2B vs Daytona
+# Tako VM vs E2B vs Daytona vs Floo
 
 Comparison of secure code execution platforms (last reviewed June 2026; competitor details change quickly; verify against their current docs)
 
 ## Quick Comparison
 
-| Feature | Tako VM | E2B | Daytona |
-|---------|---------|-----|---------|
-| **Deployment** | Local-first, self-hosted | Cloud-native (+ BYOC) | Hybrid (cloud/self-hosted) |
-| **Pricing** | Free (Apache-2.0 license) | Commercial + open-source | Commercial + open-source |
-| **Startup Time** | ~1-2s (Docker) | <200ms (Firecracker) | <90ms |
-| **Isolation** | Docker + gVisor (runsc) | Firecracker microVMs | Sandboxes |
-| **Language** | Python only | Multiple | Multiple |
-| **Primary Protocol** | REST API | REST API (external)<br/>gRPC (internal) | REST API |
-| **SDK Support** | Python | Python, JavaScript/TS | Python, TypeScript |
+| Feature | Tako VM | E2B | Daytona | Floo |
+|---------|---------|-----|---------|------|
+| **Deployment** | Local-first, self-hosted | Cloud-native (+ BYOC) | Hybrid (cloud/self-hosted) | Cloud-hosted (managed) |
+| **Pricing** | Free (Apache-2.0 license) | Commercial + open-source | Commercial + open-source | Commercial (7-day free trial) |
+| **Startup Time** | ~1-2s (Docker) | <200ms (Firecracker) | <90ms | Not published |
+| **Isolation** | Docker + gVisor (runsc) | Firecracker microVMs | Sandboxes | Micro-VM while a command runs |
+| **Language** | Python only | Multiple | Multiple | Commands in a sandbox image, driven from Python |
+| **Primary Protocol** | REST API | REST API (external)<br/>gRPC (internal) | REST API | API (plus an MCP server for agents) |
+| **SDK Support** | Python | Python, JavaScript/TS | Python, TypeScript | Python (`floo-sandbox` on PyPI) |
 
 ## Detailed Comparison
 
@@ -38,6 +38,11 @@ Comparison of secure code execution platforms (last reviewed June 2026; competit
 - **Public API:** REST over HTTP (OpenAPI 2.0)
 - **Internal:** FRPS (Fast Reverse Proxy), Headscale networking, WebSocket support
 - **Stack:** TypeScript backend with Go CLI and workspace internals
+
+**Floo:**
+- **Public API:** Floo API, with a Python SDK (`floo-sandbox`) whose surface mirrors Modal's `Sandbox` API, so a Modal program changes its import line
+- **Also:** A remote MCP server, so an agent can create and drive sandboxes as tools
+- **Stack:** Managed cloud service; a sandbox's files live in a workspace that needs no machine, and a micro-VM attaches when a command runs
 
 ### 2. Deployment Model
 
@@ -62,6 +67,11 @@ Comparison of secure code execution platforms (last reviewed June 2026; competit
 - Self-hosted server option
 - Server runs on port 3986 with multiple services (API, FRPS, Headscale)
 
+**Floo:**
+- **Cloud-hosted** - Managed service, no host to run
+- Authenticated with a Floo API key (`FLOO_API_KEY`, plus `FLOO_ORG_ID` for a person's key)
+- The same account also runs production web apps with managed Postgres, auth, scheduled jobs, and storage, so a sandbox sits next to the app it is building
+
 ### 3. Isolation Technology
 
 **Tako VM:**
@@ -84,6 +94,11 @@ Comparison of secure code execution platforms (last reviewed June 2026; competit
 - Creates sandboxes in <90ms
 - Specific isolation mechanism not detailed in docs
 
+**Floo:**
+- **Micro-VM** isolation while a command runs; the machine lets go once the sandbox goes idle
+- Files, environment, and sandbox id persist between machines, so reading and editing files does not need a running machine
+- Startup time is not published; verify against current docs
+
 ### 4. Dependency Management
 
 **Tako VM:**
@@ -103,6 +118,11 @@ Comparison of secure code execution platforms (last reviewed June 2026; competit
 - Sandbox-level dependency management
 - Git operations integrated
 
+**Floo:**
+- Sandboxes start from an image (for example `Image.debian_slim()` in the Python SDK)
+- Packages are installed by running commands in the sandbox, as in the Modal-style API it mirrors
+- Filesystem snapshots are available from the SDK
+
 ### 5. Network Control
 
 **Tako VM:**
@@ -121,6 +141,10 @@ Comparison of secure code execution platforms (last reviewed June 2026; competit
 - Network configuration supported
 - FRPS for reverse proxy/tunneling
 - Headscale for secure networking (Tailscale-compatible)
+
+**Floo:**
+- A sandbox port can be forwarded to a public HTTPS name (tunnels in the Python SDK)
+- Plain-TCP forwarding is not offered; tunnels are HTTPS
 
 ### 6. API & Features
 
@@ -178,6 +202,22 @@ Features:
   - Kubernetes deployment ready
 ```
 
+**Floo:**
+```
+SDK (pip install floo-sandbox):
+  - Sandbox.create / from_id / list / terminate
+  - exec with stdout/stderr/stdin streams
+  - Filesystem read/write without a running machine
+  - Filesystem snapshots, tunnels to sandbox ports
+  - Secrets and volumes, mirroring Modal's names
+
+Features:
+  - Modal-compatible Python API (import floo_sandbox as modal)
+  - Files persist while no machine is attached
+  - Same platform hosts the resulting app (Postgres, auth, cron, storage)
+  - Agent access over MCP as well as the API
+```
+
 ### 7. Use Cases & Philosophy
 
 **Tako VM:**
@@ -206,6 +246,12 @@ Features:
 - Code intelligence features (autocomplete, diagnostics)
 - Both cloud and self-hosted flexibility
 
+**Floo:**
+- **Agents that build and then ship software**
+- Code execution plus production hosting on one platform, so the sandbox is not a dead end
+- Modal-style Python programs that want a managed alternative
+- Teams that want an agent to reach sandboxes over MCP
+
 ### 8. Cost Model
 
 **Tako VM:**
@@ -226,6 +272,11 @@ Features:
 - Self-hosted option available
 - Cloud pricing for managed service
 - AGPL-3.0 licensed core
+
+**Floo:**
+- **Commercial managed service** with a 7-day free trial
+- Usage-based platform pricing; verify current rates against Floo's pricing page
+- The Python SDK itself is MIT licensed
 
 ### 9. Technology Maturity
 
@@ -249,6 +300,11 @@ Features:
 - Growing community
 - Regular releases
 - Kubernetes-native
+
+**Floo:**
+- **Young platform**, actively developed
+- Python sandbox SDK (`floo-sandbox`) is published on PyPI and marked alpha
+- Smaller community than E2B or Daytona; verify feature coverage against current docs
 
 ## When to Choose Each?
 
@@ -281,9 +337,16 @@ Features:
 - ✅ **TypeScript/JavaScript** primary stack
 - ✅ **PTY sessions** and interactive shells
 
+### Choose Floo if you want:
+- ✅ **Sandbox execution and production hosting on one platform** (apps, Postgres, auth, cron, storage)
+- ✅ **A Modal-compatible Python sandbox API** (`pip install floo-sandbox`)
+- ✅ **Files that persist without a running machine**, with a micro-VM attaching per command
+- ✅ **Agent access over MCP**, not only an SDK
+- ✅ **A managed service** with a 7-day free trial and no host to operate
+
 ## Strategic Positioning: Different Markets, Not Direct Competition
 
-**Tako VM, E2B, and Daytona serve fundamentally different use cases.** They're not competing for the same customers.
+**Tako VM, E2B, Daytona, and Floo serve fundamentally different use cases.** They're not competing for the same customers.
 
 **Tako VM** → **Local-first development tooling & privacy-sensitive workflows**
 - Like SQLite vs PostgreSQL: different problem domains
@@ -298,16 +361,20 @@ Features:
 - Targets: Cloud development environments, AI coding assistants, remote workspaces
 - Competes with: GitHub Codespaces, Gitpod, local development setups
 
+**Floo** → **Agent sandboxes attached to a hosting platform**
+- Targets: Agents that write code in a sandbox and then deploy the result as a real app
+- Competes with: Pairing a standalone sandbox provider with a separate hosting platform
+
 ### Architecture Comparison Summary
 
-| Aspect | Tako VM | E2B | Daytona |
-|--------|---------|-----|---------|
-| **Complexity** | Low (single binary + Docker) | High (distributed microservices) | Medium (multi-service daemon) |
-| **Internal Protocol** | None (direct Docker SDK) | gRPC between services | FRPS + Headscale |
-| **Public Protocol** | REST/HTTP | REST/HTTP | REST/HTTP |
-| **Communication** | Sync Docker calls | REST → gRPC proxy → orchestrator | REST → multi-service daemon |
-| **Deployment** | Docker Compose / single host | Kubernetes + VPC + monitoring | Kubernetes / single host |
-| **Observability** | PostgreSQL + logs | Monitoring collector + metrics | Logs + service health |
+| Aspect | Tako VM | E2B | Daytona | Floo |
+|--------|---------|-----|---------|------|
+| **Complexity** | Low (single binary + Docker) | High (distributed microservices) | Medium (multi-service daemon) | Low for the user (managed service + SDK) |
+| **Internal Protocol** | None (direct Docker SDK) | gRPC between services | FRPS + Headscale | Not published |
+| **Public Protocol** | REST/HTTP | REST/HTTP | REST/HTTP | API + MCP |
+| **Communication** | Sync Docker calls | REST → gRPC proxy → orchestrator | REST → multi-service daemon | SDK → Floo API |
+| **Deployment** | Docker Compose / single host | Kubernetes + VPC + monitoring | Kubernetes / single host | Managed cloud |
+| **Observability** | PostgreSQL + logs | Monitoring collector + metrics | Logs + service health | Platform logs |
 
 ---
 
